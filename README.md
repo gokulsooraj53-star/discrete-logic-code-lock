@@ -1,74 +1,105 @@
-# 🔐 Digital Code Lock using Discrete Logic ICs
+# 🔐 Code Lock System using CD4017 Counters
 
-![Design](https://img.shields.io/badge/design-hardware%20FSM-c8a24a?style=flat-square)
-![CPU](https://img.shields.io/badge/microcontroller-none-0b1f17?style=flat-square)
-![PCB](https://img.shields.io/badge/built-breadboard%20→%20PCB-1f2328?style=flat-square)
+A digital code lock built entirely from **CMOS logic ICs, with no microcontroller and no code**.
+Five cascaded **CD4017** decade counters enforce a sequential key code, a **CD4081** AND-gate network
+detects wrong or out-of-order presses, and an **NE555** timer resets the whole system when that happens.
 
-A **4-bit passcode lock** built as a pure **hardware state machine**: logic gates, flip-flops and counters.
-**No microcontroller, no code.** Every decision the lock makes is made by wired logic.
-
-It's a small project, but it's the same thinking used in RTL design: define the states, define the transitions,
-and turn them into gates and flip-flops.
+<p align="center">
+  <img src="docs/breadboard-build.jpg" alt="Breadboard build of the CD4017 code lock" width="720"/>
+  <br/><sub>Working prototype on two 830-point breadboards, powered by a 9 V battery</sub>
+</p>
 
 ## How it works
 
-- The user enters a **4-bit code** one input at a time.
-- A **counter** tracks which digit position is being entered.
-- **Comparator logic** (gates) checks each entered bit against the stored code.
-- **Flip-flops** hold the state: whether every bit so far has matched.
-- After the last bit, the lock goes to **UNLOCKED** if all bits matched, otherwise it resets.
-
-## State diagram
+1. The user presses keys in the set sequence: **A → B → B → C → D → E**.
+2. Each correct press advances the counter for the active stage.
+3. After the full sequence, the final stage turns on the **green "unlocked" LED**.
+4. A wrong key, an out-of-order key or one of the unused keys **triggers a reset**: every counter returns to
+   standby and the **red alarm LED** flashes.
+5. The system is then ready for the next attempt.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> S0
-    S0 --> S1: bit 1 correct
-    S1 --> S2: bit 2 correct
-    S2 --> S3: bit 3 correct
-    S3 --> UNLOCKED: bit 4 correct
-    S0 --> S0: wrong bit
-    S1 --> S0: wrong bit
-    S2 --> S0: wrong bit
-    S3 --> S0: wrong bit
-    UNLOCKED --> S0: reset
+    [*] --> Standby
+    Standby --> Stage1: A
+    Stage1 --> Stage2: B
+    Stage2 --> Stage2b: B
+    Stage2b --> Stage3: C
+    Stage3 --> Stage4: D
+    Stage4 --> Unlocked: E
+    Stage1 --> Reset: wrong key
+    Stage2 --> Reset: wrong key
+    Stage2b --> Reset: wrong key
+    Stage3 --> Reset: wrong key
+    Stage4 --> Reset: wrong key
+    Reset --> Standby: NE555 pulse
 ```
 
-## Block diagram
+## Circuit blocks
+
+| Block | Parts | Role |
+|---|---|---|
+| **Keypad** | 8 pushbuttons with pull-down resistors and an LED each | Keys A–E belong to the five code stages; F, G and H are decoys wired to the reset |
+| **Sequential counters** | 5 × CD4017 | One counter per stage. Each stage's output drives the **Clock Inhibit (CI)** pin of the next, so only the active stage accepts clock pulses and the order is enforced |
+| **Wrong-code detection** | CD4081 quad AND gate | Watches for a key belonging to a stage that is not active; any high output triggers a reset |
+| **Reset circuit** | NE555 in monostable mode | Produces a clean reset pulse of about 70 ms to the RES pins of all CD4017s, on power-up and on any wrong attempt |
+| **Status display** | 14 LEDs | Stage progress, green LED for unlocked, red LED for the alarm |
 
 ```mermaid
 flowchart LR
-    IN["Input switches"] --> CMP["Bit comparator<br/>(logic gates)"]
-    CODE["Stored code"] --> CMP
-    IN --> CNT["Position counter"]
-    CNT --> CMP
-    CMP --> FF["State flip-flops"]
-    FF --> OUT["Lock output<br/>LED / relay"]
-    FF -- "mismatch → reset" --> CNT
+    K["Keypad<br/>A–H"] --> C["5 × CD4017<br/>cascaded via CI"]
+    K --> W["CD4081<br/>wrong-code logic"]
+    C --> W
+    W -- "reset trigger" --> R["NE555<br/>~70 ms reset pulse"]
+    K -- "decoy keys F, G, H" --> R
+    R -- "RES" --> C
+    C --> L["Stage LEDs<br/>+ green unlocked"]
+    R --> A["Red alarm LED"]
 ```
 
-## Build process
+## Components
 
-1. **Logic design**: state table → state diagram → logic equations
-2. **Breadboard prototype**: wired and debugged with discrete ICs
-3. **PCB**: moved from breadboard to a permanent printed circuit board
+| Qty | Part |
+|:-:|---|
+| 5 | CD4017 decade counter IC |
+| 1 | CD4081 quad 2-input AND gate IC |
+| 1 | NE555 timer IC |
+| 8 | Pushbuttons |
+| 14 | LEDs |
+| 14 | 470 Ω resistors |
+| 8 | 4.7 kΩ resistors |
+| 14 | 1N4148 diodes |
+| 5 | 1 µF electrolytic capacitors |
+| 1 each | 22 µF and 100 µF electrolytic capacitors |
+| 7 | 100 nF ceramic capacitors |
+| 1 | 10 nF ceramic capacitor |
+| 2 | 830-point breadboards |
+| 1 | 9 V battery with clip |
+
+## Why this design
+
+- Pure combinational and sequential logic: no microcontroller, no firmware
+- Wrong-code detection resets on **any** bad press, which blocks brute-force guessing
+- Low power and low cost, and easy to test on a breadboard
+
+## Scope for further work
+
+- Replace the CD4017/CD4081 logic with a microcontroller so the code can be changed in software
+- Add stages or a matrix keypad to increase the number of possible codes
+- Drive a latching relay to physically control a door lock or safe
+- Add a buzzer and a 7-segment display showing how many stages have passed
 
 ## Repository layout
 
 ```
 discrete-logic-code-lock/
-├── hardware/   Schematic, PCB layout, BOM
-└── docs/       State table, logic derivation, photos
+├── hardware/   Schematic and BOM
+└── docs/       Photos and notes
 ```
 
-## What this demonstrates
+## Team
 
-`Sequential logic` · `Finite state machines` · `Combinational logic` · `Flip-flops & counters` · `Breadboard → PCB`
+Fathima Fida · Gautham Krishna · Gokul Shaji · Gokul Sooraj
+TKM College of Engineering, Kollam
 
-## Next step
-
-Re-implement the same FSM in **Verilog**, simulate it, and compare the RTL with the discrete-logic version.
-
----
-
-<sub>Part of <a href="https://github.com/gokulsooraj53-star">Gokul Sooraj's</a> hardware portfolio.</sub>
+`Sequential logic` · `CMOS ICs` · `CD4017` · `CD4081` · `NE555` · `Breadboard prototyping`
