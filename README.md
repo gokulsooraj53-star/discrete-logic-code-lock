@@ -93,7 +93,7 @@ flowchart LR
 
 ```
 discrete-logic-code-lock/
-├── hardware/   Schematic and BOM
+├── hardware/   Build notes
 └── docs/       Photos and notes
 ```
 
